@@ -1,0 +1,52 @@
+version: "3.9"
+
+services:
+  queue-manager:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM golang:1.21-alpine AS builder
+        WORKDIR /src
+        COPY go.mod .
+        COPY queue-manager/ queue-manager/
+        COPY sdk/ sdk/
+        RUN go build -o /qm ./queue-manager/
+        FROM alpine:3.19
+        WORKDIR /app
+        COPY --from=builder /qm .
+        RUN mkdir -p /app/data
+        EXPOSE 8080
+        CMD ["./qm"]
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - QM_PORT=8080
+    restart: unless-stopped
+
+  broker:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM golang:1.21-alpine AS builder
+        WORKDIR /src
+        COPY go.mod .
+        COPY broker/ broker/
+        COPY sdk/ sdk/
+        RUN go build -o /broker ./broker/
+        FROM alpine:3.19
+        WORKDIR /app
+        COPY --from=builder /broker .
+        RUN mkdir -p /app/data/topics
+        EXPOSE 8081
+        CMD ["./broker"]
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - BROKER_PORT=8081
+    restart: unless-stopped
+    depends_on:
+      - queue-manager
